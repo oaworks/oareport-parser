@@ -65,6 +65,8 @@ def extract_insights(driver, url, date_range, xpaths):
                 ".//span[contains(@id, 'percent_') or contains(@id, 'articles_')] | " + xpaths["value"],
             )
             value = value_element.text.strip() if value_element.text.strip() else "N/A"
+            if value.lower() == "unavailable":
+                value = "N/A"
         except:
             value = "N/A"
 
