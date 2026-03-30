@@ -9,7 +9,7 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import ElementClickInterceptedException
+from selenium.common.exceptions import ElementClickInterceptedException, TimeoutException
 import pandas as pd
 import time
 from datetime import datetime
@@ -73,7 +73,26 @@ def safe_click(driver, el, retries=3):
 def extract_actions(driver, url, date_range, xpaths):
     actions_data = []
 
-    WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.XPATH, xpaths["actions_buttons"])))
+    try:
+        WebDriverWait(driver, 10).until(
+            lambda d: (
+                d.find_elements(By.XPATH, xpaths["actions_buttons"])
+                or d.find_elements(
+                    By.XPATH,
+                    "//table[contains(@id, 'table_')]//td[contains(., \"We couldn’t find any articles!\") or contains(., \"We couldn't find any articles!\")]",
+                )
+            )
+        )
+    except TimeoutException:
+        return actions_data
+
+    empty_state = driver.find_elements(
+        By.XPATH,
+        "//table[contains(@id, 'table_')]//td[contains(., \"We couldn’t find any articles!\") or contains(., \"We couldn't find any articles!\")]",
+    )
+    if empty_state:
+        return actions_data
+
     action_buttons = driver.find_elements(By.XPATH, xpaths["actions_buttons"])
 
     for button in action_buttons:
