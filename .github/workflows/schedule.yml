@@ -17,18 +17,18 @@ jobs:
 
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: main
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: 'pip'
 
       - name: Install Google Chrome (for Selenium)
-        uses: browser-actions/setup-chrome@v1
+        uses: browser-actions/setup-chrome@v2
         with:
           chrome-version: stable
 
@@ -54,21 +54,23 @@ jobs:
           run_with_retry() {
             local attempts=3
             local delay=20
-            local cmd="$*"
+            local -a cmd=("$@")
             for n in $(seq 1 "$attempts"); do
-              echo "::group::Attempt $n: $cmd"
-              if eval "$cmd"; then
+              printf -v cmd_display '%q ' "${cmd[@]}"
+              echo "::group::Attempt $n: ${cmd_display% }"
+              if "${cmd[@]}"; then
                 echo "✔ Succeeded on attempt $n"
                 echo "::endgroup::"
                 return 0
+              else
+                local status=$?
+                echo "✖ Failed (exit $status). Retrying in ${delay}s..."
+                echo "::endgroup::"
+                sleep "$delay"
+                delay=$((delay*2))
               fi
-              status=$?
-              echo "✖ Failed (exit $status). Retrying in ${delay}s..."
-              echo "::endgroup::"
-              sleep "$delay"
-              delay=$((delay*2))
             done
-            echo "✖ Failed after $attempts attempts: $cmd"
+            echo "✖ Failed after $attempts attempts: ${cmd_display% }"
             return 1
           }
 
