@@ -95,15 +95,20 @@ def extract_actions(driver, url, date_range, xpaths):
 
     action_buttons = driver.find_elements(By.XPATH, xpaths["actions_buttons"])
 
-    for button in action_buttons:
+    for button_item in action_buttons:
+        button = button_item
+        nested_buttons = button_item.find_elements(By.XPATH, ".//button")
+        if nested_buttons:
+            button = nested_buttons[0]
+
         try:
-            strategy_text = button.find_element(By.XPATH, "./span[1]").text.strip()
+            strategy_text = button.find_element(By.XPATH, ".//span[1]").text.strip()
             strategy = strategy_text + " (action)"
         except:
             strategy = "N/A"
 
         try:
-            value_text = button.find_element(By.XPATH, "./span[2]").text.strip().replace(",", "")  # Remove thousands separator
+            value_text = button.find_element(By.XPATH, ".//span[2]").text.strip().replace(",", "")  # Remove thousands separator
             value = value_text if value_text.replace(",", "").isdigit() else "N/A"
         except:
             value = "N/A"
