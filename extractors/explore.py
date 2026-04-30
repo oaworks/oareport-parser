@@ -161,7 +161,7 @@ def scrape_explore(env):
             print(f"[info] Explore: {url} already shows year rows; skipping year-breakdown click")
         else:
             try:
-                btn_year = WebDriverWait(driver, 5).until(
+                btn_year = WebDriverWait(driver, 15).until(
                     EC.element_to_be_clickable((By.ID, "explore_year_button"))
                 )
                 driver.execute_script("arguments[0].click();", btn_year)
