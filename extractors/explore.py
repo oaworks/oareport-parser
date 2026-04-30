@@ -55,6 +55,17 @@ def explore_has_no_results(driver):
         )
     )
 
+def explore_table_has_year_rows(driver):
+    rows = driver.find_elements(By.XPATH, "//table[@id='explore_table']//tbody/tr")
+    for row in rows:
+        cells = row.find_elements(By.TAG_NAME, "td")
+        if not cells:
+            continue
+        first_cell = cells[0].text.strip()
+        if first_cell.isdigit() and len(first_cell) == 4:
+            return True
+    return False
+
 def wait_for_year_breakdown_or_empty_state(driver, timeout=10):
     try:
         return WebDriverWait(driver, timeout).until(
@@ -146,18 +157,24 @@ def scrape_explore(env):
             print(f"[info] Explore: no results found for {url}; skipping URL")
             continue
 
-        try:
-            btn_year = WebDriverWait(driver, 5).until(
-                EC.element_to_be_clickable((By.ID, "explore_year_button"))
-            )
-            driver.execute_script("arguments[0].click();", btn_year)
-            time.sleep(delay_cfg["data_load"])
-        except TimeoutException:
-            if explore_has_no_results(driver):
-                print(f"[info] Explore: no results found for {url}; skipping URL")
-                continue
-            print(f"[warn] Explore: year breakdown button unavailable for {url}")
-            raise
+        if explore_table_has_year_rows(driver):
+            print(f"[info] Explore: {url} already shows year rows; skipping year-breakdown click")
+        else:
+            try:
+                btn_year = WebDriverWait(driver, 5).until(
+                    EC.element_to_be_clickable((By.ID, "explore_year_button"))
+                )
+                driver.execute_script("arguments[0].click();", btn_year)
+                time.sleep(delay_cfg["data_load"])
+            except TimeoutException:
+                if explore_has_no_results(driver):
+                    print(f"[info] Explore: no results found for {url}; skipping URL")
+                    continue
+                if explore_table_has_year_rows(driver):
+                    print(f"[info] Explore: {url} has year rows despite unavailable button; continuing")
+                else:
+                    print(f"[warn] Explore: year breakdown button unavailable for {url}")
+                    raise
 
         # --- 3. Toggle to raw number mode ----------------------------------------------- #
         try:
