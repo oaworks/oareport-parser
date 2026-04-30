@@ -77,37 +77,6 @@ def wait_for_year_breakdown_or_empty_state(driver, timeout=10):
     except TimeoutException:
         return []
 
-def wait_for_explore_ready_state(driver, timeout=10):
-    """
-    Wait until the Explore section reaches any usable state after a view toggle.
-    A usable state is one of:
-      - explicit empty state
-      - year rows already visible in the table
-      - year-breakdown button present in the DOM
-      - any table rows rendered
-    """
-    try:
-        WebDriverWait(driver, timeout).until(
-            lambda d: (
-                explore_has_no_results(d)
-                or explore_table_has_year_rows(d)
-                or bool(d.find_elements(By.ID, "explore_year_button"))
-                or bool(d.find_elements(By.XPATH, "//table[@id='explore_table']//tbody/tr"))
-            )
-        )
-    except TimeoutException:
-        return "timeout"
-
-    if explore_has_no_results(driver):
-        return "empty"
-    if explore_table_has_year_rows(driver):
-        return "year_rows"
-    if driver.find_elements(By.ID, "explore_year_button"):
-        return "year_button"
-    if driver.find_elements(By.XPATH, "//table[@id='explore_table']//tbody/tr"):
-        return "table_rows"
-    return "timeout"
-
 def extract_table_data(driver):
     WebDriverWait(driver, 10).until(
         EC.presence_of_element_located((By.ID, "explore_table"))
@@ -183,12 +152,12 @@ def scrape_explore(env):
         time.sleep(delay_cfg["data_load"])
 
         # --- 2. Click year-by-year breakdown -------------------------------------------- #
-        ready_state = wait_for_explore_ready_state(driver, timeout=10)
-        if ready_state == "empty":
+        year_or_empty = wait_for_year_breakdown_or_empty_state(driver, timeout=10)
+        if explore_has_no_results(driver):
             print(f"[info] Explore: no results found for {url}; skipping URL")
             continue
 
-        if ready_state == "year_rows":
+        if explore_table_has_year_rows(driver):
             print(f"[info] Explore: {url} already shows year rows; skipping year-breakdown click")
         else:
             try:
@@ -201,8 +170,7 @@ def scrape_explore(env):
                 if explore_has_no_results(driver):
                     print(f"[info] Explore: no results found for {url}; skipping URL")
                     continue
-                post_wait_state = wait_for_explore_ready_state(driver, timeout=10)
-                if post_wait_state == "year_rows":
+                if explore_table_has_year_rows(driver):
                     print(f"[info] Explore: {url} has year rows despite unavailable button; continuing")
                 else:
                     print(f"[warn] Explore: year breakdown button unavailable for {url}")
