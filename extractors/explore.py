@@ -55,6 +55,17 @@ def explore_has_no_results(driver):
         )
     )
 
+def wait_for_year_breakdown_or_empty_state(driver, timeout=10):
+    try:
+        return WebDriverWait(driver, timeout).until(
+            lambda d: (
+                d.find_elements(By.ID, "explore_year_button")
+                or d.find_elements(By.XPATH, "//table[@id='explore_table']//tbody//td[contains(., 'No results found')]")
+            )
+        )
+    except TimeoutException:
+        return []
+
 def extract_table_data(driver):
     WebDriverWait(driver, 10).until(
         EC.presence_of_element_located((By.ID, "explore_table"))
@@ -130,8 +141,13 @@ def scrape_explore(env):
         time.sleep(delay_cfg["data_load"])
 
         # --- 2. Click year-by-year breakdown -------------------------------------------- #
+        year_or_empty = wait_for_year_breakdown_or_empty_state(driver, timeout=10)
+        if explore_has_no_results(driver):
+            print(f"[info] Explore: no results found for {url}; skipping URL")
+            continue
+
         try:
-            btn_year = WebDriverWait(driver, 10).until(
+            btn_year = WebDriverWait(driver, 5).until(
                 EC.element_to_be_clickable((By.ID, "explore_year_button"))
             )
             driver.execute_script("arguments[0].click();", btn_year)
@@ -140,6 +156,7 @@ def scrape_explore(env):
             if explore_has_no_results(driver):
                 print(f"[info] Explore: no results found for {url}; skipping URL")
                 continue
+            print(f"[warn] Explore: year breakdown button unavailable for {url}")
             raise
 
         # --- 3. Toggle to raw number mode ----------------------------------------------- #
