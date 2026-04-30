@@ -47,6 +47,14 @@ def get_driver():
     options.add_argument("--window-size=1920,1080")
     return webdriver.Chrome(options=options)
 
+def explore_has_no_results(driver):
+    return bool(
+        driver.find_elements(
+            By.XPATH,
+            "//table[@id='explore_table']//tbody//td[contains(., 'No results found')]",
+        )
+    )
+
 def extract_table_data(driver):
     WebDriverWait(driver, 10).until(
         EC.presence_of_element_located((By.ID, "explore_table"))
@@ -65,10 +73,7 @@ def extract_table_data(driver):
         return []
 
     # If the table explicitly reports no results, bail out early.
-    no_results = driver.find_elements(
-        By.XPATH, "//table[@id='explore_table']//tbody//td[contains(., 'No results found')]"
-    )
-    if no_results:
+    if explore_has_no_results(driver):
         return []
 
     # Get headers
@@ -115,6 +120,7 @@ def scrape_explore(env):
         print(f"→ {url}")
         driver.get(url)
         time.sleep(delay_cfg["page_load"])
+        url_rows_before = len(out_rows)
 
         # --- 1. Click all-time ---------------------------------------------------------- #
         btn_all_time = WebDriverWait(driver, 10).until(
@@ -124,11 +130,17 @@ def scrape_explore(env):
         time.sleep(delay_cfg["data_load"])
 
         # --- 2. Click year-by-year breakdown -------------------------------------------- #
-        btn_year = WebDriverWait(driver, 10).until(
-            EC.element_to_be_clickable((By.ID, "explore_year_button"))
-        )
-        driver.execute_script("arguments[0].click();", btn_year)
-        time.sleep(delay_cfg["data_load"])
+        try:
+            btn_year = WebDriverWait(driver, 10).until(
+                EC.element_to_be_clickable((By.ID, "explore_year_button"))
+            )
+            driver.execute_script("arguments[0].click();", btn_year)
+            time.sleep(delay_cfg["data_load"])
+        except TimeoutException:
+            if explore_has_no_results(driver):
+                print(f"[info] Explore: no results found for {url}; skipping URL")
+                continue
+            raise
 
         # --- 3. Toggle to raw number mode ----------------------------------------------- #
         try:
@@ -177,8 +189,9 @@ def scrape_explore(env):
         try:
             tbl = extract_table_data(driver)
         except (StaleElementReferenceException, NoSuchElementException, TimeoutException):
-            print("[info] explore table missing/empty; skipping this URL")
+            print(f"[info] Explore: table missing/empty for {url}")
             tbl = []
+        print(f"[info] Explore: {url} [All articles] -> {len(tbl)} table rows")
         _flush_table(tbl, "(Explore)")
 
         # --- 5. Optional: Preprints view ------------------------------------------------ #
@@ -187,10 +200,17 @@ def scrape_explore(env):
             driver.execute_script("arguments[0].click();", radio_pp)
             time.sleep(delay_cfg["data_load"])
             tbl_pp = extract_table_data(driver)
+            print(f"[info] Explore: {url} [Preprints] -> {len(tbl_pp)} table rows")
             _flush_table(tbl_pp, "(Explore – Preprints)")
         except Exception:
             # radio absent → silently ignore
-            pass
+            print(f"[info] Explore: no preprints table for {url}")
+
+        url_rows_after = len(out_rows)
+        if url_rows_after == url_rows_before:
+            print(f"[info] Explore: no rows extracted for {url}")
+        else:
+            print(f"[info] Explore: {url} -> {url_rows_after - url_rows_before} flattened rows")
 
     driver.quit()
     return pd.DataFrame(
