@@ -69,6 +69,39 @@ def safe_click(driver, el, retries=3):
     # last resort
     driver.execute_script("arguments[0].click();", el)
 
+def describe_element_state(driver, by, selector):
+    elements = driver.find_elements(by, selector)
+    if not elements:
+        return {
+            "present": False,
+        }
+
+    el = elements[0]
+    return {
+        "present": True,
+        "displayed": el.is_displayed(),
+        "enabled": el.is_enabled(),
+        "text": el.text.strip(),
+        "outer_html": el.get_attribute("outerHTML"),
+    }
+
+def actions_debug_state(driver, xpaths):
+    year_buttons = driver.find_elements(By.XPATH, xpaths["year_buttons"])
+    return {
+        "ready_state": driver.execute_script("return document.readyState"),
+        "current_url": driver.current_url,
+        "year_button_count": len(year_buttons),
+        "year_button_texts": [btn.text.strip() for btn in year_buttons],
+        "all_time_button": describe_element_state(driver, By.ID, "all-time"),
+        "actions_button_count": len(driver.find_elements(By.XPATH, xpaths["actions_buttons"])),
+        "empty_state_count": len(
+            driver.find_elements(
+                By.XPATH,
+                "//table[contains(@id, 'table_')]//td[contains(., \"We couldn’t find any articles!\") or contains(., \"We couldn't find any articles!\")]",
+            )
+        ),
+    }
+
 # Function to extract actions from a page
 def extract_actions(driver, url, date_range, xpaths):
     actions_data = []
@@ -140,8 +173,10 @@ def scrape_actions(env):
 
         year_buttons = driver.find_elements(By.XPATH, xpaths["year_buttons"])
         if len(year_buttons) < 2:
-            print("Skipping due to missing year buttons")
-            continue
+            state = actions_debug_state(driver, xpaths)
+            raise RuntimeError(
+                f"Actions year buttons unavailable for {url}. State: {state}"
+            )
 
         # Extract actions for each date range
         for i, button in enumerate(year_buttons[:2]):
@@ -156,8 +191,11 @@ def scrape_actions(env):
             time.sleep(CONFIG["delays"]["data_load"])
             date_range = all_time_button.text.strip()
             all_actions.extend(extract_actions(driver, url, date_range, xpaths))
-        except:
-            print("No all-time button found.")
+        except Exception as exc:
+            state = actions_debug_state(driver, xpaths)
+            raise RuntimeError(
+                f"Actions all-time button failed for {url}: {exc}. State: {state}"
+            ) from exc
 
     driver.quit()
     return all_actions

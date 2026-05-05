@@ -79,6 +79,34 @@ def wait_for_year_breakdown_or_empty_state(driver, timeout=10):
     except TimeoutException:
         return []
 
+def describe_element_state(driver, by, selector):
+    elements = driver.find_elements(by, selector)
+    if not elements:
+        return {
+            "present": False,
+        }
+
+    el = elements[0]
+    return {
+        "present": True,
+        "displayed": el.is_displayed(),
+        "enabled": el.is_enabled(),
+        "text": el.text.strip(),
+        "outer_html": el.get_attribute("outerHTML"),
+    }
+
+def explore_debug_state(driver):
+    return {
+        "ready_state": driver.execute_script("return document.readyState"),
+        "current_url": driver.current_url,
+        "year_button": describe_element_state(driver, By.ID, "explore_year_button"),
+        "all_time_button": describe_element_state(driver, By.ID, "all-time"),
+        "toggle": describe_element_state(driver, By.ID, "toggle-data-view"),
+        "table_row_count": len(driver.find_elements(By.XPATH, "//table[@id='explore_table']//tbody/tr")),
+        "has_no_results": explore_has_no_results(driver),
+        "has_year_rows": explore_table_has_year_rows(driver),
+    }
+
 def enable_year_breakdown(driver, url, delay_cfg):
     if explore_has_no_results(driver):
         print(f"[info] Explore: no results found for {url}; skipping URL")
@@ -93,11 +121,10 @@ def enable_year_breakdown(driver, url, delay_cfg):
             EC.presence_of_element_located((By.ID, "explore_year_button"))
         )
     except TimeoutException:
-        if explore_has_no_results(driver):
-            print(f"[info] Explore: no results found for {url}; skipping URL")
-        else:
-            print(f"[warn] Explore: year breakdown button never appeared for {url}; skipping URL")
-        return False
+        state = explore_debug_state(driver)
+        raise RuntimeError(
+            f"Explore year breakdown button never appeared for {url}. State: {state}"
+        )
 
     for attempt in range(1, 4):
         try:
@@ -110,10 +137,13 @@ def enable_year_breakdown(driver, url, delay_cfg):
                 lambda d: explore_table_has_year_rows(d) or explore_has_no_results(d)
             )
             time.sleep(delay_cfg["data_load"])
-            break
+            return not explore_has_no_results(driver)
         except (TimeoutException, StaleElementReferenceException):
             if attempt == 3:
-                break
+                state = explore_debug_state(driver)
+                raise RuntimeError(
+                    f"Explore year breakdown click did not produce year rows for {url} after {attempt} attempts. State: {state}"
+                )
             btn_year = driver.find_element(By.ID, "explore_year_button")
 
     if explore_has_no_results(driver):
@@ -123,8 +153,10 @@ def enable_year_breakdown(driver, url, delay_cfg):
     if explore_table_has_year_rows(driver):
         return True
 
-    print(f"[warn] Explore: year breakdown did not load for {url}; skipping URL")
-    return False
+    state = explore_debug_state(driver)
+    raise RuntimeError(
+        f"Explore year breakdown did not load for {url}. State: {state}"
+    )
 
 def extract_table_data(driver):
     WebDriverWait(driver, 10).until(
