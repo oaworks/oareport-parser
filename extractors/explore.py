@@ -44,6 +44,7 @@ def get_driver():
     options.add_argument("--headless")
     options.add_argument("--disable-gpu")
     options.add_argument("--no-sandbox")
+    options.add_argument("--disable-dev-shm-usage")
     options.add_argument("--window-size=1920,1080")
     return webdriver.Chrome(options=options)
 
@@ -71,11 +72,59 @@ def wait_for_year_breakdown_or_empty_state(driver, timeout=10):
         return WebDriverWait(driver, timeout).until(
             lambda d: (
                 d.find_elements(By.ID, "explore_year_button")
+                or explore_table_has_year_rows(d)
                 or d.find_elements(By.XPATH, "//table[@id='explore_table']//tbody//td[contains(., 'No results found')]")
             )
         )
     except TimeoutException:
         return []
+
+def enable_year_breakdown(driver, url, delay_cfg):
+    if explore_has_no_results(driver):
+        print(f"[info] Explore: no results found for {url}; skipping URL")
+        return False
+
+    if explore_table_has_year_rows(driver):
+        print(f"[info] Explore: {url} already shows year rows; skipping year-breakdown click")
+        return True
+
+    try:
+        btn_year = WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.ID, "explore_year_button"))
+        )
+    except TimeoutException:
+        if explore_has_no_results(driver):
+            print(f"[info] Explore: no results found for {url}; skipping URL")
+        else:
+            print(f"[warn] Explore: year breakdown button never appeared for {url}; skipping URL")
+        return False
+
+    for attempt in range(1, 4):
+        try:
+            driver.execute_script(
+                "arguments[0].scrollIntoView({block: 'center'});",
+                btn_year,
+            )
+            driver.execute_script("arguments[0].click();", btn_year)
+            WebDriverWait(driver, 10).until(
+                lambda d: explore_table_has_year_rows(d) or explore_has_no_results(d)
+            )
+            time.sleep(delay_cfg["data_load"])
+            break
+        except (TimeoutException, StaleElementReferenceException):
+            if attempt == 3:
+                break
+            btn_year = driver.find_element(By.ID, "explore_year_button")
+
+    if explore_has_no_results(driver):
+        print(f"[info] Explore: no results found for {url}; skipping URL")
+        return False
+
+    if explore_table_has_year_rows(driver):
+        return True
+
+    print(f"[warn] Explore: year breakdown did not load for {url}; skipping URL")
+    return False
 
 def extract_table_data(driver):
     WebDriverWait(driver, 10).until(
@@ -152,29 +201,9 @@ def scrape_explore(env):
         time.sleep(delay_cfg["data_load"])
 
         # --- 2. Click year-by-year breakdown -------------------------------------------- #
-        year_or_empty = wait_for_year_breakdown_or_empty_state(driver, timeout=10)
-        if explore_has_no_results(driver):
-            print(f"[info] Explore: no results found for {url}; skipping URL")
+        wait_for_year_breakdown_or_empty_state(driver, timeout=10)
+        if not enable_year_breakdown(driver, url, delay_cfg):
             continue
-
-        if explore_table_has_year_rows(driver):
-            print(f"[info] Explore: {url} already shows year rows; skipping year-breakdown click")
-        else:
-            try:
-                btn_year = WebDriverWait(driver, 15).until(
-                    EC.element_to_be_clickable((By.ID, "explore_year_button"))
-                )
-                driver.execute_script("arguments[0].click();", btn_year)
-                time.sleep(delay_cfg["data_load"])
-            except TimeoutException:
-                if explore_has_no_results(driver):
-                    print(f"[info] Explore: no results found for {url}; skipping URL")
-                    continue
-                if explore_table_has_year_rows(driver):
-                    print(f"[info] Explore: {url} has year rows despite unavailable button; continuing")
-                else:
-                    print(f"[warn] Explore: year breakdown button unavailable for {url}")
-                    raise
 
         # --- 3. Toggle to raw number mode ----------------------------------------------- #
         try:
