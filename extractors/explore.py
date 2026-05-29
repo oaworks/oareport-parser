@@ -273,7 +273,7 @@ def scrape_explore(env):
                     row = {
                         "range": yr,
                         "figure": figure,
-                        "value": val,
+                        "value": val.replace(",", ""),
                         "url": url,
                         "collection_time": ts,
                     }
