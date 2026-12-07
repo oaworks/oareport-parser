@@ -75,7 +75,9 @@ jobs:
           }
 
           EXTRACTORS=(insights actions explore)
-          ENVS=(staging dev)
+          # dev (beta.oa.works) paused while that endpoint is suspended during the migration.
+          # To resume, change back to: ENVS=(staging dev)
+          ENVS=(staging)
 
           for env in "${ENVS[@]}"; do
             for ex in "${EXTRACTORS[@]}"; do
